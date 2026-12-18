@@ -1,41 +1,30 @@
-
-import api from './api';
+﻿import api, { clearCsrfToken, initCsrf } from './api';
 
 class AuthService {
 
-    // Initialize CSRF token and save it
-    async initializeCsrf() {
-        const { data } = await api.get('/auth/csrf');
-
-        sessionStorage.setItem('csrfToken', data);
-
-        return data;
-    }
-
     // Register user
     async register({ fullName, email, password }) {
-
         const { data } = await api.post('/auth/register', {
             fullName: fullName.trim(),
             email: email.trim().toLowerCase(),
             password,
         });
 
-        await this.initializeCsrf();
-
         return data;
     }
 
     // Login user
     async login({ email, password }) {
-
         const { data } = await api.post('/auth/login', {
             email: email.trim().toLowerCase(),
             password,
         });
 
-        // Fetch a fresh CSRF token after login
-        await this.initializeCsrf();
+        try {
+            await initCsrf(true);
+        } catch (error) {
+            console.error('Failed to refresh CSRF token after login:', error);
+        }
 
         return data;
     }
@@ -48,17 +37,12 @@ class AuthService {
 
     // Logout user
     async logout() {
-
-        // Ensure a CSRF token exists before logout
-        if (!sessionStorage.getItem('csrfToken')) {
-            await this.initializeCsrf();
+        try {
+            const { data } = await api.post('/auth/logout');
+            return data;
+        } finally {
+            clearCsrfToken();
         }
-
-        const { data } = await api.post('/auth/logout');
-
-        sessionStorage.removeItem('csrfToken');
-
-        return data;
     }
 
     // Common error handler
