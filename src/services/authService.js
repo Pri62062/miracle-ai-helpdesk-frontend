@@ -3,14 +3,17 @@ import api from './api';
 
 class AuthService {
 
-    // Initialize CSRF token
+    // Initialize CSRF token and save it
     async initializeCsrf() {
-        await api.get('/auth/csrf');
+        const { data } = await api.get('/auth/csrf');
+
+        sessionStorage.setItem('csrfToken', data);
+
+        return data;
     }
 
     // Register user
     async register({ fullName, email, password }) {
-        await this.initializeCsrf();
 
         const { data } = await api.post('/auth/register', {
             fullName: fullName.trim(),
@@ -18,17 +21,21 @@ class AuthService {
             password,
         });
 
+        await this.initializeCsrf();
+
         return data;
     }
 
     // Login user
     async login({ email, password }) {
-        await this.initializeCsrf();
 
         const { data } = await api.post('/auth/login', {
             email: email.trim().toLowerCase(),
             password,
         });
+
+        // Fetch a fresh CSRF token after login
+        await this.initializeCsrf();
 
         return data;
     }
@@ -41,9 +48,15 @@ class AuthService {
 
     // Logout user
     async logout() {
-        await this.initializeCsrf();
+
+        // Ensure a CSRF token exists before logout
+        if (!sessionStorage.getItem('csrfToken')) {
+            await this.initializeCsrf();
+        }
 
         const { data } = await api.post('/auth/logout');
+
+        sessionStorage.removeItem('csrfToken');
 
         return data;
     }

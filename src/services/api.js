@@ -16,6 +16,7 @@ api.interceptors.request.use((config) => {
         csrfToken &&
         ['post', 'put', 'patch', 'delete'].includes(method)
     ) {
+        config.headers = config.headers || {};
         config.headers['X-XSRF-TOKEN'] = csrfToken;
     }
 
