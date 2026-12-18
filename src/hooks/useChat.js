@@ -1,5 +1,5 @@
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 
 import {
     getConversations,
@@ -43,7 +43,6 @@ function getErrorMessage(err, fallbackMessage) {
 }
 
 function useChat() {
-
     const [conversations, setConversations] = useState([]);
     const [activeConversation, setActiveConversation] = useState(null);
     const [messages, setMessages] = useState([]);
@@ -56,9 +55,31 @@ function useChat() {
     const [isSending, setIsSending] = useState(false);
     const [error, setError] = useState('');
 
+    // Keep track of temporary file preview URLs.
+    const previewUrlsRef = useRef([]);
+
+    // Release all preview URLs created by this hook.
+    const releasePreviewUrls = () => {
+        previewUrlsRef.current.forEach((url) => {
+            URL.revokeObjectURL(url);
+        });
+
+        previewUrlsRef.current = [];
+    };
+
+    // Release URLs when the hook/component is removed.
+    useEffect(() => {
+        return () => {
+            previewUrlsRef.current.forEach((url) => {
+                URL.revokeObjectURL(url);
+            });
+
+            previewUrlsRef.current = [];
+        };
+    }, []);
+
     // 1. Load all conversations
     const loadConversations = useCallback(async () => {
-
         try {
             setIsLoading(true);
             setError('');
@@ -70,22 +91,17 @@ function useChat() {
             console.log('Conversations received:', data);
 
             setConversations(Array.isArray(data) ? data : []);
-
         } catch (err) {
-
             setError(
                 getErrorMessage(err, 'Unable to load conversations.')
             );
-
         } finally {
             setIsLoading(false);
         }
-
     }, []);
 
     // 2. Open an existing conversation
     const openConversation = async (conversation) => {
-
         try {
             setIsLoading(true);
             setError('');
@@ -101,29 +117,29 @@ function useChat() {
                 conversation.id
             );
 
+            // Release previews from the previous conversation.
+            releasePreviewUrls();
+
             setActiveConversation(conversationDetails);
-
             setMessages(Array.isArray(chatMessages) ? chatMessages : []);
-
         } catch (err) {
-
             setError(
                 getErrorMessage(err, 'Unable to open this conversation.')
             );
-
         } finally {
             setIsLoading(false);
         }
-
     };
 
     // 3. Create a new conversation
     const handleNewChat = async () => {
-
         try {
             setError('');
 
             const data = await createConversation(USER_ID);
+
+            // Release previews from the previous conversation.
+            releasePreviewUrls();
 
             setConversations((previous) => [
                 data,
@@ -132,20 +148,15 @@ function useChat() {
 
             setActiveConversation(data);
             setMessages([]);
-
         } catch (err) {
-
             setError(
                 getErrorMessage(err, 'Unable to create a new conversation.')
             );
-
         }
-
     };
 
     // 4. Delete a conversation
     const handleDeleteConversation = async (conversationId) => {
-
         try {
             setError('');
 
@@ -153,33 +164,37 @@ function useChat() {
 
             setConversations((previous) =>
                 previous.filter(
-                    (conversation) =>
-                        conversation.id !== conversationId
+                    (conversation) => conversation.id !== conversationId
                 )
             );
 
             if (activeConversation?.id === conversationId) {
+                releasePreviewUrls();
+
                 setActiveConversation(null);
                 setMessages([]);
             }
-
         } catch (err) {
-
             setError(
                 getErrorMessage(err, 'Unable to delete this conversation.')
             );
-
         }
-
     };
 
-    // 5. Send a text message with an optional image
-    const handleSendMessage = async (message, image = null) => {
-
+    // 5. Send a message with multiple attachments
+    const handleSendMessage = async (message, files = []) => {
         const trimmedMessage = message?.trim() || '';
 
-        // Allow text-only, image-only, and text + image
-        if ((!trimmedMessage && !image) || isSending) {
+        const selectedFiles = Array.isArray(files)
+            ? files
+            : files
+                ? [files]
+                : [];
+
+        if (
+            (!trimmedMessage && selectedFiles.length === 0) ||
+            isSending
+        ) {
             return;
         }
 
@@ -188,16 +203,39 @@ function useChat() {
             return;
         }
 
-        // Create a temporary image preview URL
-        const imagePreview = image
-            ? URL.createObjectURL(image)
-            : null;
+        // Create previews for all selected files.
+        const attachmentPreviews = selectedFiles.map((file) => {
+            const url = URL.createObjectURL(file);
+
+            // Keep the URL alive while this message is displayed.
+            previewUrlsRef.current.push(url);
+
+            return {
+                name: file.name,
+                url,
+                type: file.type || 'application/octet-stream'
+            };
+        });
+
+        // Keep image previews separate for ChatMessage.
+        const imagePreviews = attachmentPreviews.filter((file) =>
+            file.type.startsWith('image/')
+        );
 
         const temporaryUserMessage = {
             id: `temp-user-${Date.now()}`,
             role: 'USER',
             content: trimmedMessage,
-            imageUrl: imagePreview,
+
+            // All uploaded filenames.
+            attachments: selectedFiles.map((file) => file.name),
+
+            // Image thumbnails.
+            imageUrls: imagePreviews,
+
+            // PDF, Excel and image preview information.
+            attachmentPreviews,
+
             createdAt: new Date().toISOString()
         };
 
@@ -205,27 +243,28 @@ function useChat() {
             setIsSending(true);
             setError('');
 
-            // Display user message immediately
+            // Display user message immediately.
             setMessages((previous) => [
                 ...previous,
                 temporaryUserMessage
             ]);
 
             console.log('Sending message:', trimmedMessage);
-            console.log('Selected image:', image?.name);
+            console.log('Selected files:', selectedFiles);
             console.log('Selected model:', selectedModel);
 
-            // Send message and optional image to backend
+            // Send files to backend.
             const aiResponse = await sendMessage(
                 activeConversation.id,
                 USER_ID,
                 trimmedMessage,
                 selectedModel,
-                image
+                selectedFiles
             );
 
             console.log('Gemini response:', aiResponse);
 
+            // Display AI response.
             const temporaryAiMessage = {
                 id: `temp-ai-${Date.now()}`,
                 role: 'ASSISTANT',
@@ -238,7 +277,7 @@ function useChat() {
                 temporaryAiMessage
             ]);
 
-            // Refresh conversation history
+            // Refresh conversation history.
             const updatedConversations = await getConversations(USER_ID);
 
             setConversations(
@@ -248,7 +287,6 @@ function useChat() {
             );
 
         } catch (err) {
-
             setError(
                 getErrorMessage(
                     err,
@@ -256,33 +294,37 @@ function useChat() {
                 )
             );
 
-            // Remove temporary user message if sending failed
+            // Remove the temporary user message.
             setMessages((previous) =>
                 previous.filter(
                     (item) => item.id !== temporaryUserMessage.id
                 )
             );
 
-            // Release temporary image URL if sending failed
-            if (imagePreview) {
-                URL.revokeObjectURL(imagePreview);
-            }
+            // Release URLs belonging to the failed message.
+            attachmentPreviews.forEach((preview) => {
+                URL.revokeObjectURL(preview.url);
+
+                previewUrlsRef.current =
+                    previewUrlsRef.current.filter(
+                        (url) => url !== preview.url
+                    );
+            });
 
         } finally {
+            // Do not revoke successful preview URLs here.
+            // They are still needed by the displayed chat message.
             setIsSending(false);
         }
-
     };
 
     // 6. Load conversations when hook initializes
     useEffect(() => {
-
         const initializeChat = async () => {
             await loadConversations();
         };
 
         initializeChat();
-
     }, [loadConversations]);
 
     return {
@@ -303,7 +345,6 @@ function useChat() {
         handleDeleteConversation,
         handleSendMessage
     };
-
 }
 
 export default useChat;

@@ -1,5 +1,4 @@
-
-import { Sparkles, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 
 const AVAILABLE_MODELS = [
     {
@@ -24,35 +23,40 @@ const AVAILABLE_MODELS = [
     }
 ];
 
-function ModelSelector({ selectedModel, onModelChange }) {
+function ModelSelector({
+    selectedModel = 'gemini-3.5-flash-lite',
+    onModelChange
+}) {
+
+    const current = AVAILABLE_MODELS.find(
+        (model) => model.id === selectedModel
+    );
 
     return (
-        <div className="flex items-center gap-2">
+        <div className="relative" title={current?.description}>
 
-            <Sparkles size={18} className="text-blue-500" />
+            <select
+                value={selectedModel}
+                onChange={(e) => onModelChange?.(e.target.value)}
+                className="appearance-none bg-white/5 border border-slate-600/50 rounded-lg pl-3 pr-8 py-1.5 text-xs font-medium text-slate-200 outline-none focus:border-cyan-400/70 focus:shadow-[0_0_14px_rgba(34,211,238,0.25)] cursor-pointer hover:bg-white/10 transition-all"
+            >
 
-            <div className="relative">
+                {AVAILABLE_MODELS.map((model) => (
+                    <option
+                        key={model.id}
+                        value={model.id}
+                        className="bg-[#0b1020] text-slate-100"
+                    >
+                        {model.name}
+                    </option>
+                ))}
 
-                <select
-                    value={selectedModel}
-                    onChange={(e) => onModelChange(e.target.value)}
-                    className="appearance-none bg-white border border-gray-200 rounded-lg px-3 py-2 pr-9 text-sm font-medium text-gray-700 outline-none focus:border-blue-500 cursor-pointer hover:bg-gray-50"
-                >
+            </select>
 
-                    {AVAILABLE_MODELS.map((model) => (
-                        <option key={model.id} value={model.id}>
-                            {model.name} - {model.description}
-                        </option>
-                    ))}
-
-                </select>
-
-                <ChevronDown
-                    size={15}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-500"
-                />
-
-            </div>
+            <ChevronDown
+                size={14}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400"
+            />
 
         </div>
     );

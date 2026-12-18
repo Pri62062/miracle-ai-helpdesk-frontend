@@ -1,13 +1,13 @@
 
 import api from './api';
 
-// Send a text message with an optional image
+// Send a message with multiple attachments
 export const sendMessage = async (
     conversationId,
     userId,
     message,
     modelName,
-    image = null
+    files = []
 ) => {
     try {
         const formData = new FormData();
@@ -17,9 +17,14 @@ export const sendMessage = async (
             formData.append('message', message.trim());
         }
 
-        // Add image if selected
-        if (image) {
-            formData.append('image', image);
+        // Add model name and user ID
+        // These are sent as query parameters below.
+
+        // Add multiple attachments using the backend field name: files
+        if (files && files.length > 0) {
+            files.forEach((file) => {
+                formData.append('files', file);
+            });
         }
 
         const response = await api.post(
@@ -27,9 +32,10 @@ export const sendMessage = async (
             formData,
             {
                 params: {
-                    userId: userId,
-                    modelName: modelName
-                }
+                    userId,
+                    modelName
+                },
+                withCredentials: true
             }
         );
 

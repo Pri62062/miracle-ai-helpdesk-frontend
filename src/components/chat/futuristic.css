@@ -1,0 +1,132 @@
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+/* ---------- Base ---------- */
+.fx-root {
+    font-family: 'Sora', system-ui, sans-serif;
+}
+
+.fx-mono {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Main area: deep navy + aurora + grid */
+.fx-bg {
+    background-color: #060a14;
+    background-image:
+        radial-gradient(55% 45% at 88% 0%, rgba(139, 92, 246, 0.28), transparent 70%),
+        radial-gradient(50% 45% at 5% 100%, rgba(34, 211, 238, 0.18), transparent 70%),
+        linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+    background-size: auto, auto, 48px 48px, 48px 48px;
+}
+
+/* Sidebar: same navy family, slightly darker */
+.fx-sidebar {
+    background: linear-gradient(180deg, #0a1020 0%, #070b16 100%);
+    border-right: 1px solid rgba(34, 211, 238, 0.12);
+}
+
+/* Frosted panels */
+.fx-glass {
+    background: rgba(12, 18, 36, 0.62);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+/* Cyan -> violet accent (buttons, user bubble) */
+.fx-accent {
+    background: linear-gradient(135deg, #06b6d4 0%, #6366f1 55%, #8b5cf6 100%);
+}
+
+.fx-accent-glow {
+    box-shadow: 0 0 22px rgba(99, 102, 241, 0.45), 0 0 6px rgba(34, 211, 238, 0.35);
+}
+
+/* Scrollbar */
+.fx-scroll::-webkit-scrollbar {
+    width: 6px;
+}
+
+.fx-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.fx-scroll::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.22);
+    border-radius: 999px;
+}
+
+.fx-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(34, 211, 238, 0.45);
+}
+
+/* ---------- Input frame (animated border on focus) ---------- */
+@property --fx-angle {
+    syntax: '<angle>';
+    initial-value: 0deg;
+    inherits: false;
+}
+
+@keyframes fx-spin-angle {
+    to { --fx-angle: 360deg; }
+}
+
+.fx-input-frame {
+    padding: 1px;
+    border-radius: 1.1rem;
+    background: linear-gradient(135deg, rgba(34, 211, 238, 0.35), rgba(139, 92, 246, 0.35));
+    box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
+    transition: box-shadow 0.3s;
+}
+
+.fx-input-frame:focus-within {
+    background: conic-gradient(from var(--fx-angle), #22d3ee, #6366f1, #8b5cf6, #22d3ee);
+    animation: fx-spin-angle 4s linear infinite;
+    box-shadow: 0 0 36px rgba(99, 102, 241, 0.35), 0 8px 40px rgba(0, 0, 0, 0.5);
+}
+
+.fx-input-inner {
+    background: rgba(7, 11, 23, 0.95);
+    border-radius: calc(1.1rem - 1px);
+}
+
+/* ---------- Motion ---------- */
+
+/* Orb rings (empty state / welcome screen) */
+@keyframes fx-ring {
+    0% { transform: scale(0.85); opacity: 0.7; }
+    100% { transform: scale(1.9); opacity: 0; }
+}
+
+.fx-ring {
+    animation: fx-ring 3.2s ease-out infinite;
+}
+
+.fx-ring-delay {
+    animation: fx-ring 3.2s ease-out 1.6s infinite;
+}
+
+/* Listening waveform */
+@keyframes fx-wave {
+    0%, 100% { transform: scaleY(0.3); }
+    50% { transform: scaleY(1); }
+}
+
+.fx-wave-bar {
+    width: 3px;
+    height: 16px;
+    border-radius: 2px;
+    background: linear-gradient(to top, #22d3ee, #8b5cf6);
+    transform-origin: center;
+    animation: fx-wave 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fx-ring,
+    .fx-ring-delay,
+    .fx-wave-bar,
+    .fx-input-frame:focus-within {
+        animation: none;
+    }
+}

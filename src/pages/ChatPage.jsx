@@ -1,8 +1,9 @@
-
+import { useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 
 import ChatSidebar from '../components/chat/ChatSidebar';
 import ChatWindow from '../components/chat/ChatWindow';
+import WelcomeScreen from '../components/chat/WelcomeScreen';
 
 import useChat from '../hooks/useChat';
 
@@ -26,9 +27,29 @@ function ChatPage() {
 
     } = useChat();
 
+    // Sidebar open/close (remembered after refresh)
+    const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
+        try {
+            return localStorage.getItem('sidebarOpen') !== 'false';
+        } catch {
+            return true;
+        }
+    });
+
+    const toggleSidebar = () => {
+        const next = !isSidebarOpen;
+        setIsSidebarOpen(next);
+
+        try {
+            localStorage.setItem('sidebarOpen', String(next));
+        } catch {
+            /* ignore storage errors */
+        }
+    };
+
     return (
 
-        <div className="h-screen w-full flex overflow-hidden bg-gray-50">
+        <div className="h-screen w-full flex overflow-hidden bg-[#060a14]">
 
             {/* Left Sidebar */}
             <ChatSidebar
@@ -38,6 +59,8 @@ function ChatPage() {
                 onSelectConversation={openConversation}
                 onDeleteConversation={handleDeleteConversation}
                 isLoading={isLoading}
+                isOpen={isSidebarOpen}
+                onToggle={toggleSidebar}
             />
 
             {/* Main Chat Area */}
@@ -46,7 +69,7 @@ function ChatPage() {
                 {/* Error Message */}
                 {error && (
 
-                    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-xl shadow-sm">
+                    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 bg-rose-500/10 backdrop-blur-md border border-rose-400/40 text-rose-300 px-4 py-3 rounded-xl shadow-[0_0_24px_rgba(244,63,94,0.25)]">
 
                         <AlertCircle size={18} />
 
@@ -73,33 +96,7 @@ function ChatPage() {
 
                 ) : (
 
-                    <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
-
-                        <div className="w-20 h-20 rounded-3xl bg-blue-100 flex items-center justify-center mb-6">
-                            <AlertCircle
-                                size={38}
-                                className="text-blue-600"
-                            />
-                        </div>
-
-                        <h1 className="text-2xl font-bold text-gray-800">
-                            Welcome to AI Helpdesk
-                        </h1>
-
-                        <p className="text-gray-500 text-sm mt-3 max-w-md">
-                            Start a new conversation or select an existing
-                            conversation from the sidebar.
-                        </p>
-
-                        <button
-                            type="button"
-                            onClick={handleNewChat}
-                            className="mt-6 bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-xl text-sm font-medium transition-colors"
-                        >
-                            Start New Chat
-                        </button>
-
-                    </div>
+                    <WelcomeScreen onNewChat={handleNewChat} />
 
                 )}
 

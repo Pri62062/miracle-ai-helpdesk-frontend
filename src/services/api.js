@@ -2,8 +2,24 @@
 import axios from 'axios';
 
 const api = axios.create({
-    baseURL: 'http://localhost:8080',
+    baseURL: 'https://miracle-ai-helpdesk.onrender.com',
     withCredentials: true,
+});
+
+// Add CSRF token to state-changing requests
+api.interceptors.request.use((config) => {
+    const csrfToken = sessionStorage.getItem('csrfToken');
+
+    const method = config.method?.toLowerCase();
+
+    if (
+        csrfToken &&
+        ['post', 'put', 'patch', 'delete'].includes(method)
+    ) {
+        config.headers['X-XSRF-TOKEN'] = csrfToken;
+    }
+
+    return config;
 });
 
 export default api;
