@@ -1,7 +1,8 @@
-﻿import axios from 'axios';
+﻿
+import axios from 'axios';
 
 const api = axios.create({
-    baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080',
+    baseURL: import.meta.env.VITE_API_BASE_URL || 'https://miracle-ai-helpdesk.onrender.com',
     withCredentials: true,
     withXSRFToken: true,
     xsrfCookieName: 'XSRF-TOKEN',
@@ -118,10 +119,10 @@ api.interceptors.response.use(
         const status = error.response?.status;
 
         if (
-            status === 403
-            && originalRequest
-            && !originalRequest._csrfRetry
-            && !SAFE_METHODS.has(method)
+            status === 403 &&
+            originalRequest &&
+            !originalRequest._csrfRetry &&
+            !SAFE_METHODS.has(method)
         ) {
             originalRequest._csrfRetry = true;
 
@@ -130,7 +131,10 @@ api.interceptors.response.use(
 
                 if (token) {
                     originalRequest.headers = originalRequest.headers ?? {};
-                    originalRequest.headers[originalRequest.xsrfHeaderName || 'X-XSRF-TOKEN'] = token;
+                    originalRequest.headers[
+                        originalRequest.xsrfHeaderName || 'X-XSRF-TOKEN'
+                    ] = token;
+
                     return api(originalRequest);
                 }
             } catch (refreshError) {
