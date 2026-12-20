@@ -1,7 +1,7 @@
 ﻿
 import axios from 'axios';
 
-const baseURL =  import.meta.env.VITE_API_BASE_URL;;
+const baseURL =  import.meta.env.VITE_API_BASE_URL;
 
 if (!baseURL) {
     console.error('VITE_API_BASE_URL is not defined. Check your .env.development/.env.production or Netlify env settings.');
