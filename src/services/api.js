@@ -1,8 +1,14 @@
 ﻿
 import axios from 'axios';
 
+const baseURL = import.meta.env.VITE_API_BASE_URL;
+
+if (!baseURL) {
+    console.error('VITE_API_BASE_URL is not defined. Check your .env.development/.env.production or Netlify env settings.');
+}
+
 const api = axios.create({
-    baseURL: import.meta.env.VITE_API_BASE_URL,
+    baseURL,
     withCredentials: true,
     withXSRFToken: true,
     xsrfCookieName: 'XSRF-TOKEN',
@@ -138,5 +144,3 @@ api.interceptors.response.use(
 );
 
 export default api;
-console.log('API BASE URL:', import.meta.env.VITE_API_BASE_URL);
-console.log('Axios BASE URL:', api.defaults.baseURL);
