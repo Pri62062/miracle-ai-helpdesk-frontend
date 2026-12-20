@@ -1,20 +1,6 @@
-
-import { useState, useEffect, useCallback, useRef } from 'react';
-
-import {
-    getConversations,
-    createConversation,
-    getConversation,
-    deleteConversation
-} from '../services/conversationService';
-
-import {
-    sendMessage,
-    getChatMessages
-} from '../services/chatService';
-
-// Temporary development user ID.
-const USER_ID = 1;
+﻿import { useState, useEffect, useCallback, useRef } from 'react';
+import { getConversations, createConversation, getConversation, deleteConversation } from '../services/conversationService';
+import { sendMessage, getChatMessages } from '../services/chatService';
 
 function getErrorMessage(err, fallbackMessage) {
     console.error('Error:', err);
@@ -26,305 +12,199 @@ function getErrorMessage(err, fallbackMessage) {
     if (typeof responseData === 'string' && responseData.trim()) {
         return responseData;
     }
-
-    if (responseData?.message) {
+    if (responseData?.message && responseData.message !== 'An unexpected error occurred') {
         return responseData.message;
     }
+    if (responseData?.detail) return responseData.detail;
 
-    if (responseData?.detail) {
-        return responseData.detail;
-    }
-
+    const status = err.response?.status;
+    if (status === 401) return 'Your session expired. Please sign in again.';
+    if (status === 403) return 'Request was blocked (session/CSRF). Please refresh the page and try again.';
+    if (status === 500) return 'Server error while processing your request. Please try again in a moment.';
     if (err.code === 'ERR_NETWORK') {
-        return 'Cannot connect to the backend. Check whether Spring Boot is running on port 8080 and CORS is configured.';
+        return 'Cannot connect to the server. Please check your connection and try again.';
     }
-
     return err.message || fallbackMessage;
+}
+
+function makeTitleFromMessage(message) {
+    const cleaned = (message || '').trim().replace(/\s+/g, ' ');
+    if (!cleaned) return 'New Conversation';
+    return cleaned.length > 48 ? `${cleaned.slice(0, 48).trim()}...` : cleaned;
 }
 
 function useChat() {
     const [conversations, setConversations] = useState([]);
     const [activeConversation, setActiveConversation] = useState(null);
     const [messages, setMessages] = useState([]);
-
-    const [selectedModel, setSelectedModel] = useState(
-        'gemini-3.5-flash-lite'
-    );
-
+    const [selectedModel, setSelectedModel] = useState('gemini-3.5-flash-lite');
     const [isLoading, setIsLoading] = useState(false);
     const [isSending, setIsSending] = useState(false);
     const [error, setError] = useState('');
 
-    // Keep track of temporary file preview URLs.
     const previewUrlsRef = useRef([]);
+    const activeConversationRef = useRef(null);
 
-    // Release all preview URLs created by this hook.
-    const releasePreviewUrls = () => {
-        previewUrlsRef.current.forEach((url) => {
-            URL.revokeObjectURL(url);
-        });
+    useEffect(() => {
+        activeConversationRef.current = activeConversation;
+    }, [activeConversation]);
 
+    const releasePreviewUrls = useCallback(() => {
+        previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
         previewUrlsRef.current = [];
-    };
+    }, []);
 
-    // Release URLs when the hook/component is removed.
     useEffect(() => {
         return () => {
-            previewUrlsRef.current.forEach((url) => {
-                URL.revokeObjectURL(url);
-            });
-
+            previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
             previewUrlsRef.current = [];
         };
     }, []);
 
-    // 1. Load all conversations
     const loadConversations = useCallback(async () => {
         try {
             setIsLoading(true);
             setError('');
-
-            console.log('Loading conversations for user:', USER_ID);
-
-            const data = await getConversations(USER_ID);
-
-            console.log('Conversations received:', data);
-
+            const data = await getConversations();
             setConversations(Array.isArray(data) ? data : []);
         } catch (err) {
-            setError(
-                getErrorMessage(err, 'Unable to load conversations.')
-            );
+            const status = err.response?.status;
+            if (status === 500) {
+                setConversations([]);
+                setError('Unable to load conversations from the server right now. You can still start a new chat.');
+            } else {
+                setError(getErrorMessage(err, 'Unable to load conversations.'));
+            }
         } finally {
             setIsLoading(false);
         }
     }, []);
 
-    // 2. Open an existing conversation
     const openConversation = async (conversation) => {
         try {
             setIsLoading(true);
             setError('');
-
-            console.log('Opening conversation:', conversation.id);
-
-            const conversationDetails = await getConversation(
-                conversation.id,
-                USER_ID
-            );
-
-            const chatMessages = await getChatMessages(
-                conversation.id
-            );
-
-            // Release previews from the previous conversation.
+            const [conversationDetails, chatMessages] = await Promise.all([
+                getConversation(conversation.id).catch(() => null),
+                getChatMessages(conversation.id)
+            ]);
             releasePreviewUrls();
-
-            setActiveConversation(conversationDetails);
+            setActiveConversation(conversationDetails || conversation);
             setMessages(Array.isArray(chatMessages) ? chatMessages : []);
         } catch (err) {
-            setError(
-                getErrorMessage(err, 'Unable to open this conversation.')
-            );
+            setError(getErrorMessage(err, 'Unable to open this conversation.'));
         } finally {
             setIsLoading(false);
         }
     };
 
-    // 3. Create a new conversation
     const handleNewChat = async () => {
         try {
             setError('');
-
-            const data = await createConversation(USER_ID);
-
-            // Release previews from the previous conversation.
+            const data = await createConversation('New Conversation');
             releasePreviewUrls();
-
-            setConversations((previous) => [
-                data,
-                ...previous
-            ]);
-
+            setConversations((previous) => [data, ...previous.filter((c) => c.id !== data.id)]);
             setActiveConversation(data);
             setMessages([]);
         } catch (err) {
-            setError(
-                getErrorMessage(err, 'Unable to create a new conversation.')
-            );
+            setError(getErrorMessage(err, 'Unable to create a new conversation.'));
         }
     };
 
-    // 4. Delete a conversation
     const handleDeleteConversation = async (conversationId) => {
         try {
             setError('');
-
-            await deleteConversation(conversationId, USER_ID);
-
-            setConversations((previous) =>
-                previous.filter(
-                    (conversation) => conversation.id !== conversationId
-                )
-            );
-
+            await deleteConversation(conversationId);
+            setConversations((previous) => previous.filter((c) => c.id !== conversationId));
             if (activeConversation?.id === conversationId) {
                 releasePreviewUrls();
-
                 setActiveConversation(null);
                 setMessages([]);
             }
         } catch (err) {
-            setError(
-                getErrorMessage(err, 'Unable to delete this conversation.')
-            );
+            setError(getErrorMessage(err, 'Unable to delete this conversation.'));
         }
     };
 
-    // 5. Send a message with multiple attachments
     const handleSendMessage = async (message, files = []) => {
         const trimmedMessage = message?.trim() || '';
+        const selectedFiles = Array.isArray(files) ? files : files ? [files] : [];
 
-        const selectedFiles = Array.isArray(files)
-            ? files
-            : files
-                ? [files]
-                : [];
-
-        if (
-            (!trimmedMessage && selectedFiles.length === 0) ||
-            isSending
-        ) {
-            return;
-        }
-
+        if ((!trimmedMessage && selectedFiles.length === 0) || isSending) return;
         if (!activeConversation) {
             setError('Please create a new conversation first.');
             return;
         }
 
-        // Create previews for all selected files.
+        const conversationId = activeConversation.id;
+        const isFirstMessage = messages.length === 0;
+
         const attachmentPreviews = selectedFiles.map((file) => {
             const url = URL.createObjectURL(file);
-
-            // Keep the URL alive while this message is displayed.
             previewUrlsRef.current.push(url);
-
-            return {
-                name: file.name,
-                url,
-                type: file.type || 'application/octet-stream'
-            };
+            return { name: file.name, url, type: file.type || 'application/octet-stream' };
         });
-
-        // Keep image previews separate for ChatMessage.
-        const imagePreviews = attachmentPreviews.filter((file) =>
-            file.type.startsWith('image/')
-        );
-
+        const imagePreviews = attachmentPreviews.filter((file) => file.type.startsWith('image/'));
+        const tempUserId = `temp-user-${Date.now()}`;
         const temporaryUserMessage = {
-            id: `temp-user-${Date.now()}`,
+            id: tempUserId,
             role: 'USER',
             content: trimmedMessage,
-
-            // All uploaded filenames.
             attachments: selectedFiles.map((file) => file.name),
-
-            // Image thumbnails.
             imageUrls: imagePreviews,
-
-            // PDF, Excel and image preview information.
             attachmentPreviews,
-
             createdAt: new Date().toISOString()
         };
 
         try {
             setIsSending(true);
             setError('');
+            setMessages((previous) => [...previous, temporaryUserMessage]);
 
-            // Display user message immediately.
-            setMessages((previous) => [
-                ...previous,
-                temporaryUserMessage
-            ]);
+            if (isFirstMessage && trimmedMessage) {
+                const nextTitle = makeTitleFromMessage(trimmedMessage);
+                setActiveConversation((prev) => (prev && prev.id === conversationId ? { ...prev, title: nextTitle } : prev));
+                setConversations((prev) => prev.map((c) => (c.id === conversationId ? { ...c, title: nextTitle } : c)));
+            }
 
-            console.log('Sending message:', trimmedMessage);
-            console.log('Selected files:', selectedFiles);
-            console.log('Selected model:', selectedModel);
+            const aiResponse = await sendMessage(conversationId, trimmedMessage, selectedModel, selectedFiles);
 
-            // Send files to backend.
-            const aiResponse = await sendMessage(
-                activeConversation.id,
-                USER_ID,
-                trimmedMessage,
-                selectedModel,
-                selectedFiles
-            );
-
-            console.log('Gemini response:', aiResponse);
-
-            // Display AI response.
-            const temporaryAiMessage = {
-                id: `temp-ai-${Date.now()}`,
-                role: 'ASSISTANT',
-                content: aiResponse,
-                createdAt: new Date().toISOString()
-            };
+            const assistantContent =
+                typeof aiResponse === 'string'
+                    ? aiResponse
+                    : aiResponse?.content ?? aiResponse?.message ?? aiResponse?.reply ?? aiResponse?.answer ?? JSON.stringify(aiResponse);
 
             setMessages((previous) => [
                 ...previous,
-                temporaryAiMessage
+                { id: `temp-ai-${Date.now()}`, role: 'ASSISTANT', content: assistantContent, createdAt: new Date().toISOString() }
             ]);
 
-            // Refresh conversation history.
-            const updatedConversations = await getConversations(USER_ID);
-
-            setConversations(
-                Array.isArray(updatedConversations)
-                    ? updatedConversations
-                    : []
-            );
-
+            try {
+                const updatedConversations = await getConversations();
+                if (Array.isArray(updatedConversations)) {
+                    setConversations(updatedConversations);
+                    const updatedActive = updatedConversations.find((c) => c.id === conversationId);
+                    if (updatedActive && activeConversationRef.current?.id === conversationId) {
+                        setActiveConversation((prev) => (prev && prev.id === conversationId ? { ...prev, ...updatedActive } : prev));
+                    }
+                }
+            } catch (refreshErr) {
+                console.warn('Conversation refresh failed after send:', refreshErr?.response?.status);
+            }
         } catch (err) {
-            setError(
-                getErrorMessage(
-                    err,
-                    'Unable to get a response. Please try again.'
-                )
-            );
-
-            // Remove the temporary user message.
+            setError(getErrorMessage(err, 'Unable to get a response. Please try again.'));
             setMessages((previous) =>
-                previous.filter(
-                    (item) => item.id !== temporaryUserMessage.id
+                previous.map((item) =>
+                    item.id === tempUserId ? { ...item, failed: true } : item
                 )
             );
-
-            // Release URLs belonging to the failed message.
-            attachmentPreviews.forEach((preview) => {
-                URL.revokeObjectURL(preview.url);
-
-                previewUrlsRef.current =
-                    previewUrlsRef.current.filter(
-                        (url) => url !== preview.url
-                    );
-            });
-
         } finally {
-            // Do not revoke successful preview URLs here.
-            // They are still needed by the displayed chat message.
             setIsSending(false);
         }
     };
 
-    // 6. Load conversations when hook initializes
     useEffect(() => {
-        const initializeChat = async () => {
-            await loadConversations();
-        };
-
-        initializeChat();
+        Promise.resolve().then(loadConversations);
     }, [loadConversations]);
 
     return {
@@ -332,13 +212,10 @@ function useChat() {
         activeConversation,
         messages,
         selectedModel,
-
         isLoading,
         isSending,
         error,
-
         setSelectedModel,
-
         loadConversations,
         openConversation,
         handleNewChat,

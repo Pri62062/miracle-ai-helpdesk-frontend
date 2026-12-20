@@ -10,7 +10,8 @@ import {
     FileText,
     FileSpreadsheet,
     FileImage,
-    File
+    File,
+    AlertCircle
 } from 'lucide-react';
 
 import ReactMarkdown from 'react-markdown';
@@ -458,11 +459,19 @@ function ChatMessage({ message }) {
                     </div>
                 )}
 
-                {message.createdAt && (
-                    <span className="fx-mono text-[11px] text-slate-500 mt-1 px-1">
-                        {formatDate(message.createdAt)}
-                    </span>
-                )}
+                <div className="flex items-center gap-2 mt-1 px-1">
+                    {message.createdAt && (
+                        <span className="fx-mono text-[11px] text-slate-500">
+                            {formatDate(message.createdAt)}
+                        </span>
+                    )}
+                    {message.failed && (
+                        <span className="flex items-center gap-1 text-[11px] text-rose-400">
+                            <AlertCircle size={12} />
+                            Failed to send
+                        </span>
+                    )}
+                </div>
 
             </div>
 

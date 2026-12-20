@@ -2,7 +2,7 @@
 import axios from 'axios';
 
 const api = axios.create({
-    baseURL: import.meta.env.VITE_API_BASE_URL || 'https://miracle-ai-helpdesk.onrender.com',
+    baseURL: import.meta.env.VITE_API_BASE_URL,
     withCredentials: true,
     withXSRFToken: true,
     xsrfCookieName: 'XSRF-TOKEN',
@@ -15,9 +15,7 @@ let csrfToken = null;
 let csrfTokenPromise = null;
 
 const readCookie = (name) => {
-    if (typeof document === 'undefined') {
-        return null;
-    }
+    if (typeof document === 'undefined') return null;
 
     const cookies = document.cookie ? document.cookie.split('; ') : [];
 
@@ -51,13 +49,8 @@ const extractCsrfToken = (response) => {
 };
 
 export const initCsrf = async (force = false) => {
-    if (!force && csrfToken) {
-        return csrfToken;
-    }
-
-    if (!force && csrfTokenPromise) {
-        return csrfTokenPromise;
-    }
+    if (!force && csrfToken) return csrfToken;
+    if (!force && csrfTokenPromise) return csrfTokenPromise;
 
     csrfTokenPromise = api.get('/auth/csrf')
         .then((response) => {
@@ -83,9 +76,7 @@ export const clearCsrfToken = () => {
 api.interceptors.request.use(async (config) => {
     const method = (config.method || 'get').toLowerCase();
 
-    if (SAFE_METHODS.has(method)) {
-        return config;
-    }
+    if (SAFE_METHODS.has(method)) return config;
 
     config.headers = config.headers ?? {};
 
@@ -147,3 +138,5 @@ api.interceptors.response.use(
 );
 
 export default api;
+console.log('API BASE URL:', import.meta.env.VITE_API_BASE_URL);
+console.log('Axios BASE URL:', api.defaults.baseURL);
