@@ -19,6 +19,7 @@ function ChatWindow({
     selectedModel,
     onModelChange,
     onSendMessage,
+    onStop,
     isSending
 }) {
 
@@ -26,6 +27,15 @@ function ChatWindow({
 
     const [isCopied, setIsCopied] = useState(false);
     const [isSharing, setIsSharing] = useState(false);
+    const [editingMessage, setEditingMessage] = useState(null);
+    const [lastConversationId, setLastConversationId] = useState(conversation?.id);
+
+    if (conversation?.id !== lastConversationId) {
+        setLastConversationId(conversation?.id);
+        if (editingMessage !== null) {
+            setEditingMessage(null);
+        }
+    }
 
     // Automatically scroll to the latest message
     useEffect(() => {
@@ -295,6 +305,10 @@ ${conversationHistory}
                             <ChatMessage
                                 key={message.id}
                                 message={message}
+                                onEdit={(msg) => {
+                                    if (isSending) return;
+                                    setEditingMessage({ id: msg.id, content: msg.content || '' });
+                                }}
                             />
 
                         ))}
@@ -356,11 +370,18 @@ ${conversationHistory}
 
                 <div className="max-w-4xl mx-auto">
 
-                    <ChatInput
-                        onSendMessage={onSendMessage}
+                                        <ChatInput
+                        key={editingMessage ? `edit-${editingMessage.id}` : `input-${conversation?.id || 'new'}`}
+                        onSendMessage={async (msg, files, opts) => {
+                            const ok = await onSendMessage(msg, files, opts);
+                            if (ok) setEditingMessage(null);
+                        }}
+                        onStop={onStop}
                         isLoading={isSending}
                         selectedModel={selectedModel}
                         onModelChange={onModelChange}
+                        editingMessage={editingMessage}
+                        onCancelEdit={() => setEditingMessage(null)}
                     />
 
                     <p className="text-center text-xs

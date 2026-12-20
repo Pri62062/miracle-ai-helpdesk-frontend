@@ -123,7 +123,7 @@ function getAttachmentIcon(fileName) {
     return File;
 }
 
-function ChatMessage({ message }) {
+function ChatMessage({ message, onEdit }) {
 
     const isUser = message.role === 'USER';
 
@@ -405,6 +405,20 @@ function ChatMessage({ message }) {
                     )}
 
                 </div>
+
+                {/* User Actions: Edit */}
+                {isUser && message.content && !message.failed && onEdit && (
+                    <div className="flex items-center gap-1 mt-2 justify-end">
+                        <button
+                            type="button"
+                            onClick={() => onEdit(message)}
+                            className="text-xs px-2 py-1 rounded-md text-slate-500 hover:text-cyan-300 hover:bg-cyan-400/10 transition-colors"
+                            title="Edit message"
+                        >
+                            Edit
+                        </button>
+                    </div>
+                )}
 
                 {/* AI Actions: Read aloud + Copy */}
                 {!isUser && message.content && (

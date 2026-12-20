@@ -1,6 +1,6 @@
 ﻿import api from './api';
 
-export const sendMessage = async (conversationId, message, modelName, files = []) => {
+export const sendMessage = async (conversationId, message, modelName, files = [], signal) => {
     const formData = new FormData();
 
     if (message && message.trim()) {
@@ -14,7 +14,8 @@ export const sendMessage = async (conversationId, message, modelName, files = []
     }
 
     const { data } = await api.post(`/chat/${conversationId}`, formData, {
-        params: { modelName }
+        params: { modelName },
+        signal
     });
 
     return data;

@@ -23,7 +23,8 @@ function ChatPage() {
         openConversation,
         handleNewChat,
         handleDeleteConversation,
-        handleSendMessage
+        handleSendMessage,
+        stopGenerating
 
     } = useChat();
 
@@ -90,6 +91,7 @@ function ChatPage() {
                         selectedModel={selectedModel}
                         onModelChange={setSelectedModel}
                         onSendMessage={handleSendMessage}
+                        onStop={stopGenerating}
                         isLoading={isLoading}
                         isSending={isSending}
                     />

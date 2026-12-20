@@ -1,9 +1,10 @@
-﻿import { useState, useRef, useEffect, useMemo } from 'react';
+
+import { useState, useRef, useEffect, useMemo } from 'react';
 
 import {
     Send,
     Paperclip,
-    Loader2,
+    Square,
     X,
     Mic,
     MicOff,
@@ -30,8 +31,10 @@ const getExtension = (fileName) => {
 };
 
 const isImageFile = (file) => {
-    return file.type.startsWith('image/') &&
-        ['png', 'jpg', 'jpeg'].includes(getExtension(file.name));
+    return (
+        file.type.startsWith('image/') &&
+        ['png', 'jpg', 'jpeg'].includes(getExtension(file.name))
+    );
 };
 
 const getFileIcon = (file) => {
@@ -51,10 +54,13 @@ const getFileIcon = (file) => {
 function ChatInput({
     onSendMessage,
     isLoading,
+    onStop,
     selectedModel = 'gemini-3.5-flash-lite',
-    onModelChange
+    onModelChange,
+    editingMessage = null,
+    onCancelEdit
 }) {
-    const [message, setMessage] = useState('');
+    const [message, setMessage] = useState(editingMessage?.content || '');
     const [selectedFiles, setSelectedFiles] = useState([]);
     const [isListening, setIsListening] = useState(false);
     const [speechError, setSpeechError] = useState('');
@@ -63,6 +69,7 @@ function ChatInput({
     const recognitionRef = useRef(null);
     const textareaRef = useRef(null);
 
+    // Cleanup speech recognition
     useEffect(() => {
         return () => {
             if (recognitionRef.current) {
@@ -72,6 +79,7 @@ function ChatInput({
         };
     }, []);
 
+    // Image previews
     const previewUrls = useMemo(
         () =>
             selectedFiles.map((file) =>
@@ -88,14 +96,30 @@ function ChatInput({
         };
     }, [previewUrls]);
 
+    // Auto resize textarea
     useEffect(() => {
         const el = textareaRef.current;
+
         if (!el) return;
 
         el.style.height = 'auto';
         el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
     }, [message]);
 
+    // Open native file picker
+    const openFilePicker = () => {
+        if (
+            isLoading ||
+            editingMessage ||
+            !fileInputRef.current
+        ) {
+            return;
+        }
+
+        fileInputRef.current.click();
+    };
+
+    // Validate and select files
     const handleFileChange = (e) => {
         const files = Array.from(e.target.files || []);
 
@@ -116,11 +140,9 @@ function ChatInput({
                 continue;
             }
 
-            const isAllowedImage = isImageFile(file);
-
             if (
                 ['png', 'jpg', 'jpeg'].includes(extension) &&
-                !isAllowedImage
+                !isImageFile(file)
             ) {
                 alert(`${file.name}: Please select a valid PNG or JPEG image.`);
                 continue;
@@ -129,7 +151,7 @@ function ChatInput({
             validFiles.push(file);
         }
 
-        if (validFiles.length) {
+        if (validFiles.length > 0) {
             setSelectedFiles((previous) => {
                 const existing = [...previous];
 
@@ -150,13 +172,18 @@ function ChatInput({
             });
         }
 
+        // Reset so the same file can be selected again
         e.target.value = '';
     };
 
+    // Send message
     const handleSend = () => {
         const trimmedMessage = message.trim();
 
-        if ((!trimmedMessage && selectedFiles.length === 0) || isLoading) {
+        if (
+            (!trimmedMessage && selectedFiles.length === 0) ||
+            isLoading
+        ) {
             return;
         }
 
@@ -164,17 +191,27 @@ function ChatInput({
             recognitionRef.current.stop();
         }
 
-        onSendMessage(trimmedMessage, selectedFiles);
+        onSendMessage(
+            trimmedMessage,
+            selectedFiles,
+            { editMessageId: editingMessage?.id }
+        );
 
         setMessage('');
-        setSelectedFiles([]);
         setSpeechError('');
+
+        if (!editingMessage) {
+            setSelectedFiles([]);
+        } else {
+            onCancelEdit?.();
+        }
 
         if (fileInputRef.current) {
             fileInputRef.current.value = '';
         }
     };
 
+    // Enter to send, Shift + Enter for new line
     const handleKeyDown = (e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
@@ -182,10 +219,14 @@ function ChatInput({
         }
     };
 
+    // Remove attachment
     const removeFile = (index) => {
-        setSelectedFiles((previous) => previous.filter((_, i) => i !== index));
+        setSelectedFiles((previous) =>
+            previous.filter((_, i) => i !== index)
+        );
     };
 
+    // Voice recognition
     const toggleVoiceRecognition = () => {
         if (isListening) {
             recognitionRef.current?.stop();
@@ -218,7 +259,11 @@ function ChatInput({
         recognition.onresult = (event) => {
             let finalTranscript = '';
 
-            for (let i = event.resultIndex; i < event.results.length; i++) {
+            for (
+                let i = event.resultIndex;
+                i < event.results.length;
+                i++
+            ) {
                 if (event.results[i].isFinal) {
                     finalTranscript += event.results[i][0].transcript;
                 }
@@ -236,11 +281,17 @@ function ChatInput({
             console.error('Speech recognition error:', event.error);
 
             if (event.error === 'not-allowed') {
-                setSpeechError('Microphone permission denied. Please allow microphone access.');
+                setSpeechError(
+                    'Microphone permission denied. Please allow microphone access.'
+                );
             } else if (event.error === 'no-speech') {
-                setSpeechError('No speech detected. Please try again.');
+                setSpeechError(
+                    'No speech detected. Please try again.'
+                );
             } else {
-                setSpeechError(`Voice recognition error: ${event.error}`);
+                setSpeechError(
+                    `Voice recognition error: ${event.error}`
+                );
             }
 
             setIsListening(false);
@@ -255,15 +306,22 @@ function ChatInput({
         try {
             recognition.start();
         } catch (error) {
-            console.error('Unable to start speech recognition:', error);
+            console.error(
+                'Unable to start speech recognition:',
+                error
+            );
+
             setIsListening(false);
-            setSpeechError('Unable to start the microphone. Please try again.');
+            setSpeechError(
+                'Unable to start the microphone. Please try again.'
+            );
         }
     };
 
     return (
         <div className="fx-input-frame">
             <div className="fx-input-inner px-3 py-2">
+
                 {selectedFiles.length > 0 && (
                     <div className="flex flex-wrap gap-2 mb-2">
                         {selectedFiles.map((file, index) => (
@@ -288,6 +346,7 @@ function ChatInput({
                                         <p className="text-sm font-medium text-slate-100 truncate max-w-[200px]">
                                             {file.name}
                                         </p>
+
                                         <p className="fx-mono text-xs text-slate-400">
                                             {(file.size / 1024).toFixed(1)} KB
                                         </p>
@@ -321,7 +380,11 @@ function ChatInput({
                         value={message}
                         onChange={(e) => setMessage(e.target.value)}
                         onKeyDown={handleKeyDown}
-                        placeholder="Ask anything... (Shift + Enter for new line)"
+                        placeholder={
+                            editingMessage
+                                ? 'Edit your message...'
+                                : 'Ask anything... (Shift + Enter for new line)'
+                        }
                         rows={1}
                         disabled={isLoading}
                         className="fx-scroll w-full resize-none bg-transparent outline-none text-sm text-slate-100 placeholder-slate-500 px-1 py-2 max-h-40 overflow-y-auto disabled:opacity-60"
@@ -330,13 +393,17 @@ function ChatInput({
 
                 {isListening && (
                     <div className="flex items-center gap-3 px-2 mt-1">
-                        <div className="flex items-center gap-[3px] h-5" aria-hidden="true">
+                        <div
+                            className="flex items-center gap-[3px] h-5"
+                            aria-hidden="true"
+                        >
                             <span className="fx-wave-bar" />
                             <span className="fx-wave-bar [animation-delay:120ms]" />
                             <span className="fx-wave-bar [animation-delay:240ms]" />
                             <span className="fx-wave-bar [animation-delay:360ms]" />
                             <span className="fx-wave-bar [animation-delay:480ms]" />
                         </div>
+
                         <p className="text-xs text-cyan-300">
                             Listening... Speak into your microphone.
                         </p>
@@ -355,16 +422,26 @@ function ChatInput({
                     accept=".pdf,.xlsx,.xls,.png,.jpg,.jpeg"
                     multiple
                     onChange={handleFileChange}
+                    onCancel={(e) => {
+                        e.target.value = '';
+                    }}
                     className="hidden"
+                    tabIndex={-1}
+                    aria-hidden="true"
                 />
 
                 <div className="flex items-center justify-between gap-2 mt-1">
                     <div className="flex items-center gap-1 min-w-0">
+
                         <button
                             type="button"
-                            onClick={() => fileInputRef.current?.click()}
-                            disabled={isLoading}
-                            title="Attach files (PDF, XLSX, XLS, PNG, JPG · Max 10 MB per file)"
+                            onClick={openFilePicker}
+                            disabled={isLoading || Boolean(editingMessage)}
+                            title={
+                                editingMessage
+                                    ? "Attachments can't be changed when editing"
+                                    : 'Attach files (PDF, XLSX, XLS, PNG, JPG - Max 10 MB per file)'
+                            }
                             className="p-2 text-slate-400 hover:text-cyan-300 hover:bg-cyan-400/10 rounded-lg transition-colors disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
                         >
                             <Paperclip size={19} />
@@ -374,14 +451,21 @@ function ChatInput({
                             type="button"
                             onClick={toggleVoiceRecognition}
                             disabled={isLoading}
-                            title={isListening ? 'Stop recording' : 'Speak your message'}
+                            title={
+                                isListening
+                                    ? 'Stop recording'
+                                    : 'Speak your message'
+                            }
                             className={`p-2 rounded-lg transition-colors disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 ${
                                 isListening
                                     ? 'text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 shadow-[0_0_16px_rgba(244,63,94,0.35)]'
                                     : 'text-slate-400 hover:text-cyan-300 hover:bg-cyan-400/10'
                             }`}
                         >
-                            {isListening ? <MicOff size={19} /> : <Mic size={19} />}
+                            {isListening
+                                ? <MicOff size={19} />
+                                : <Mic size={19} />
+                            }
                         </button>
 
                         <div className="ml-1">
@@ -390,16 +474,59 @@ function ChatInput({
                                 onModelChange={onModelChange}
                             />
                         </div>
+
+                        {editingMessage && (
+                            <span className="ml-2 text-[11px] text-amber-300/90 truncate">
+                                Editing message
+                            </span>
+                        )}
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={handleSend}
-                        disabled={(!message.trim() && selectedFiles.length === 0) || isLoading}
-                        className="fx-accent fx-accent-glow text-white rounded-xl p-2.5 shrink-0 transition-all hover:brightness-110 active:scale-95 disabled:!bg-none disabled:bg-slate-700 disabled:shadow-none disabled:text-slate-500 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
-                    >
-                        {isLoading ? <Loader2 size={19} className="animate-spin" /> : <Send size={19} />}
-                    </button>
+                    <div className="flex items-center gap-2">
+                        {editingMessage && !isLoading && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setMessage('');
+                                    setSpeechError('');
+                                    onCancelEdit?.();
+                                }}
+                                className="px-2.5 py-2 rounded-lg text-xs text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+                                title="Cancel edit"
+                            >
+                                Cancel
+                            </button>
+                        )}
+
+                        {isLoading ? (
+                            <button
+                                type="button"
+                                onClick={onStop}
+                                className="bg-rose-500/90 hover:bg-rose-500 text-white rounded-xl p-2.5 shrink-0 transition-all hover:brightness-110 active:scale-95 shadow-[0_0_16px_rgba(244,63,94,0.35)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-300"
+                                title="Stop generating"
+                                aria-label="Stop generating"
+                            >
+                                <Square size={17} fill="currentColor" />
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={handleSend}
+                                disabled={
+                                    !message.trim() &&
+                                    selectedFiles.length === 0
+                                }
+                                className="fx-accent fx-accent-glow text-white rounded-xl p-2.5 shrink-0 transition-all hover:brightness-110 active:scale-95 disabled:!bg-none disabled:bg-slate-700 disabled:shadow-none disabled:text-slate-500 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+                                title={
+                                    editingMessage
+                                        ? 'Save & resend'
+                                        : 'Send message'
+                                }
+                            >
+                                <Send size={19} />
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
         </div>
