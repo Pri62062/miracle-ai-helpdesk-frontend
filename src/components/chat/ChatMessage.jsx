@@ -11,16 +11,18 @@ import {
     FileSpreadsheet,
     FileImage,
     File,
-    AlertCircle
+    AlertCircle,
+    Pencil
 } from 'lucide-react';
 
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+
 import { formatDate } from '../../utils/formatDate';
+import api from '../../services/api';
 
 // Extract plain text from React elements
 function extractText(children) {
-
     if (
         typeof children === 'string' ||
         typeof children === 'number'
@@ -41,15 +43,12 @@ function extractText(children) {
 
 // Code block with copy functionality
 function CodeBlock({ children }) {
-
     const [copied, setCopied] = useState(false);
 
     const codeText = extractText(children);
 
     const handleCopyCode = async () => {
-
         try {
-
             await navigator.clipboard.writeText(codeText);
 
             setCopied(true);
@@ -57,18 +56,14 @@ function CodeBlock({ children }) {
             setTimeout(() => {
                 setCopied(false);
             }, 2000);
-
         } catch (error) {
-
             console.error('Failed to copy code:', error);
             alert('Unable to copy code. Please try again.');
-
         }
     };
 
     return (
         <div className="relative group my-3">
-
             <button
                 type="button"
                 onClick={handleCopyCode}
@@ -98,25 +93,53 @@ function CodeBlock({ children }) {
                 p-4 pt-10 overflow-x-auto fx-scroll m-0">
                 {children}
             </pre>
-
         </div>
     );
 }
 
-// Get attachment icon
-function getAttachmentIcon(fileName) {
+// Safely extract attachment filename
+function getAttachmentName(attachment) {
+    if (typeof attachment === 'string') {
+        return attachment;
+    }
 
-    const extension = fileName.split('.').pop()?.toLowerCase();
+    if (attachment && typeof attachment === 'object') {
+        const name =
+            attachment.fileName ||
+            attachment.filename ||
+            attachment.originalFileName ||
+            attachment.originalFilename ||
+            attachment.name;
+
+        if (typeof name === 'string') {
+            return name;
+        }
+    }
+
+    return 'Attachment';
+}
+
+// Get attachment icon safely
+function getAttachmentIcon(fileName) {
+    const safeFileName =
+        typeof fileName === 'string'
+            ? fileName
+            : 'Attachment';
+
+    const extension = safeFileName
+        .split('.')
+        .pop()
+        ?.toLowerCase();
 
     if (extension === 'pdf') {
         return FileText;
     }
 
-    if (['xlsx', 'xls'].includes(extension)) {
+    if (['xlsx', 'xls', 'csv'].includes(extension)) {
         return FileSpreadsheet;
     }
 
-    if (['png', 'jpg', 'jpeg'].includes(extension)) {
+    if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(extension)) {
         return FileImage;
     }
 
@@ -124,26 +147,154 @@ function getAttachmentIcon(fileName) {
 }
 
 function ChatMessage({ message, onEdit }) {
-
     const isUser = message.role === 'USER';
 
     const [isSpeaking, setIsSpeaking] = useState(false);
     const [isCopied, setIsCopied] = useState(false);
 
+    // Loaded backend images
+    const [loadedImages, setLoadedImages] = useState({});
+
+    // Track image loading failures
+    const [failedImages, setFailedImages] = useState({});
+
     const utteranceRef = useRef(null);
 
     // Support old and new image message formats
-    const imageList = message.imageUrls?.length
-        ? message.imageUrls
-        : message.imageUrl
-            ? [{ url: message.imageUrl, name: 'Uploaded image' }]
-            : [];
+    const imageList =
+        Array.isArray(message.imageUrls) && message.imageUrls.length
+            ? message.imageUrls
+            : message.imageUrl
+                ? [{ url: message.imageUrl, name: 'Uploaded image' }]
+                : [];
+
+    // Safely handle attachments
+    const attachments = Array.isArray(message.attachments)
+        ? message.attachments
+        : [];
+
+    // Separate images and other attachments
+    const imageAttachments = attachments.filter(
+        attachment =>
+            typeof attachment?.contentType === 'string' &&
+            attachment.contentType.startsWith('image/')
+    );
+
+    const otherAttachments = attachments.filter(
+        attachment =>
+            !(
+                typeof attachment?.contentType === 'string' &&
+                attachment.contentType.startsWith('image/')
+            )
+    );
+
+    // Timestamp
+    const timestamp =
+        message.createdAt ||
+        message.timestamp ||
+        message.createdDate;
+
+    /*
+     * Load uploaded images from backend.
+     *
+     * The backend returns URLs such as:
+     * /chat/attachments/10/0
+     *
+     * Axios sends the authentication cookie and
+     * retrieves the image as a Blob.
+     */
+    useEffect(() => {
+        let cancelled = false;
+
+        const objectUrls = [];
+
+        const loadImages = async () => {
+            if (!isUser || imageAttachments.length === 0) {
+                setLoadedImages({});
+                setFailedImages({});
+                return;
+            }
+
+            setLoadedImages({});
+            setFailedImages({});
+
+            const results = await Promise.all(
+                imageAttachments.map(async (attachment) => {
+                    try {
+                        if (!attachment.url) {
+                            throw new Error(
+                                'Attachment URL is missing.'
+                            );
+                        }
+
+                        const response = await api.get(
+                            attachment.url,
+                            {
+                                responseType: 'blob'
+                            }
+                        );
+
+                        const objectUrl = URL.createObjectURL(
+                            response.data
+                        );
+
+                        objectUrls.push(objectUrl);
+
+                        return {
+                            index: attachment.index,
+                            url: objectUrl,
+                            failed: false
+                        };
+                    } catch (error) {
+                        console.error(
+                            'Unable to load uploaded image:',
+                            attachment.fileName,
+                            error
+                        );
+
+                        return {
+                            index: attachment.index,
+                            url: null,
+                            failed: true
+                        };
+                    }
+                })
+            );
+
+            if (cancelled) {
+                return;
+            }
+
+            const imageMap = {};
+            const failedMap = {};
+
+            results.forEach(result => {
+                if (result.failed) {
+                    failedMap[result.index] = true;
+                } else {
+                    imageMap[result.index] = result.url;
+                }
+            });
+
+            setLoadedImages(imageMap);
+            setFailedImages(failedMap);
+        };
+
+        loadImages();
+
+        return () => {
+            cancelled = true;
+
+            objectUrls.forEach(url => {
+                URL.revokeObjectURL(url);
+            });
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [message.id, message.attachments, isUser]);
 
     // Copy complete message
     const handleCopyMessage = async () => {
-
         try {
-
             await navigator.clipboard.writeText(
                 message.content || ''
             );
@@ -153,25 +304,22 @@ function ChatMessage({ message, onEdit }) {
             setTimeout(() => {
                 setIsCopied(false);
             }, 2000);
-
         } catch (error) {
-
             console.error('Failed to copy message:', error);
             alert('Unable to copy message. Please try again.');
-
         }
     };
 
     // Text-to-Speech
     const handleSpeak = () => {
-
         if (!('speechSynthesis' in window)) {
-            alert('Text-to-Speech is not supported in this browser.');
+            alert(
+                'Text-to-Speech is not supported in this browser.'
+            );
             return;
         }
 
         if (isSpeaking) {
-
             window.speechSynthesis.cancel();
 
             setIsSpeaking(false);
@@ -185,8 +333,8 @@ function ChatMessage({ message, onEdit }) {
         const readableText = (message.content || '')
             .replace(/```[\s\S]*?```/g, ' Code block omitted. ')
             .replace(/`([^`]+)`/g, '$1')
-            .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
             .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+            .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
             .replace(/#{1,6}\s/g, '')
             .replace(/(\*\*|__)(.*?)\1/g, '$2')
             .replace(/(\*|_)(.*?)\1/g, '$2')
@@ -199,7 +347,9 @@ function ChatMessage({ message, onEdit }) {
 
         if (!readableText) return;
 
-        const utterance = new SpeechSynthesisUtterance(readableText);
+        const utterance = new SpeechSynthesisUtterance(
+            readableText
+        );
 
         utterance.lang = 'en-IN';
         utterance.rate = 1;
@@ -216,12 +366,13 @@ function ChatMessage({ message, onEdit }) {
         };
 
         utterance.onerror = (event) => {
-
-            console.error('Text-to-Speech error:', event.error);
+            console.error(
+                'Text-to-Speech error:',
+                event.error
+            );
 
             setIsSpeaking(false);
             utteranceRef.current = null;
-
         };
 
         utteranceRef.current = utterance;
@@ -231,27 +382,26 @@ function ChatMessage({ message, onEdit }) {
 
     // Stop speech when component is removed
     useEffect(() => {
-
         return () => {
-
             if (
                 utteranceRef.current &&
                 'speechSynthesis' in window
             ) {
                 window.speechSynthesis.cancel();
             }
-
         };
-
     }, []);
+
+    const actionButtonClass = `flex items-center gap-1 px-2 py-1 rounded-md
+        text-xs text-slate-400 hover:text-cyan-300
+        hover:bg-white/5 transition-all`;
 
     return (
         <div
-            className={`flex gap-3 w-full mb-6 ${
+            className={`group flex gap-3 w-full mb-6 ${
                 isUser ? 'justify-end' : 'justify-start'
             }`}
         >
-
             {/* AI Avatar */}
             {!isUser && (
                 <div className="w-9 h-9 rounded-xl
@@ -260,7 +410,6 @@ function ChatMessage({ message, onEdit }) {
                     flex items-center justify-center shrink-0">
 
                     <Bot size={19} className="text-cyan-300" />
-
                 </div>
             )}
 
@@ -270,7 +419,6 @@ function ChatMessage({ message, onEdit }) {
                     isUser ? 'items-end' : 'items-start'
                 } flex flex-col`}
             >
-
                 <div
                     className={`px-4 py-3 text-sm leading-7 max-w-full ${
                         isUser
@@ -278,38 +426,122 @@ function ChatMessage({ message, onEdit }) {
                             : 'fx-glass text-slate-200 rounded-2xl rounded-bl-sm border-l-2 !border-l-cyan-400/60'
                     }`}
                 >
+                    {/* Error banner */}
+                    {!isUser && message.isError && (
+                        <div className="flex items-center gap-2 mb-2
+                            text-red-300 text-xs">
 
-                    {/* Multiple Uploaded Images */}
-                    {isUser && imageList.length > 0 && (
-                        <div className="flex flex-wrap gap-2 mb-3">
+                            <AlertCircle
+                                size={16}
+                                className="shrink-0"
+                            />
 
-                            {imageList.map((image, index) => (
-
-                                <div
-                                    key={`${image.name}-${index}`}
-                                    className="overflow-hidden rounded-lg
-                                        border border-white/20"
-                                >
-                                    <img
-                                        src={image.url}
-                                        alt={image.name || 'Uploaded image'}
-                                        className="max-w-full w-auto
-                                            max-h-72 object-contain"
-                                    />
-                                </div>
-
-                            ))}
-
+                            <span>
+                                Something went wrong with this response.
+                            </span>
                         </div>
                     )}
 
-                    {/* PDF and Excel Attachments */}
-                    {isUser && message.attachments?.length > 0 && (
+                    {/* Legacy Uploaded Images */}
+                    {isUser && imageList.length > 0 && (
+                        <div className="flex flex-wrap gap-2 mb-3">
+                            {imageList.map((image, index) => {
+                                const imageUrl =
+                                    typeof image === 'string'
+                                        ? image
+                                        : image?.url || image?.imageUrl;
+
+                                const imageName =
+                                    typeof image === 'object'
+                                        ? image?.name ||
+                                            image?.fileName ||
+                                            'Uploaded image'
+                                        : 'Uploaded image';
+
+                                if (!imageUrl) return null;
+
+                                return (
+                                    <div
+                                        key={`${imageName}-${index}`}
+                                        className="overflow-hidden rounded-lg
+                                            border border-white/20"
+                                    >
+                                        <img
+                                            src={imageUrl}
+                                            alt={imageName}
+                                            className="max-w-full w-auto
+                                                max-h-72 object-contain"
+                                        />
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+
+                    {/* Backend Uploaded Images */}
+                    {isUser && imageAttachments.length > 0 && (
+                        <div className="flex flex-wrap gap-2 mb-3">
+                            {imageAttachments.map((attachment, index) => {
+                                const attachmentIndex =
+                                    attachment.index ?? index;
+
+                                const imageUrl =
+                                    loadedImages[attachmentIndex];
+
+                                const hasFailed =
+                                    failedImages[attachmentIndex];
+
+                                return (
+                                    <div
+                                        key={`${attachment.fileName}-${attachmentIndex}`}
+                                        className="overflow-hidden rounded-lg
+                                            border border-white/20"
+                                    >
+                                        {imageUrl ? (
+                                            <img
+                                                src={imageUrl}
+                                                alt={
+                                                    attachment.fileName ||
+                                                    'Uploaded image'
+                                                }
+                                                className="max-w-full w-auto
+                                                    max-h-72 object-contain"
+                                            />
+                                        ) : hasFailed ? (
+                                            <div className="px-4 py-5
+                                                text-xs text-red-300">
+                                                <div className="flex items-center gap-2">
+                                                    <AlertCircle size={15} />
+                                                    <span>
+                                                        Unable to load {
+                                                            attachment.fileName
+                                                        }
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div className="px-4 py-5
+                                                text-xs text-slate-400">
+                                                Loading {
+                                                    attachment.fileName
+                                                }...
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+
+                    {/* PDF, Excel and Other Attachments */}
+                    {isUser && otherAttachments.length > 0 && (
                         <div className="flex flex-col gap-2 mb-3">
+                            {otherAttachments.map((attachment, index) => {
+                                const fileName =
+                                    getAttachmentName(attachment);
 
-                            {message.attachments.map((fileName, index) => {
-
-                                const Icon = getAttachmentIcon(fileName);
+                                const Icon =
+                                    getAttachmentIcon(fileName);
 
                                 return (
                                     <div
@@ -318,31 +550,28 @@ function ChatMessage({ message, onEdit }) {
                                             bg-black/15 border border-white/15
                                             rounded-lg px-3 py-2"
                                     >
-                                        <Icon size={20} />
+                                        <Icon
+                                            size={20}
+                                            className="shrink-0"
+                                        />
 
                                         <span className="text-xs break-all">
                                             {fileName}
                                         </span>
-
                                     </div>
                                 );
-
                             })}
-
                         </div>
                     )}
 
                     {/* User Message */}
                     {isUser ? (
-
                         message.content && (
                             <p className="whitespace-pre-wrap">
                                 {message.content}
                             </p>
                         )
-
                     ) : (
-
                         /* AI Markdown Message */
                         <div
                             className="prose prose-sm prose-invert max-w-none
@@ -362,11 +591,9 @@ function ChatMessage({ message, onEdit }) {
                                 prose-td:border-slate-600/60
                                 prose-td:p-2"
                         >
-
                             <ReactMarkdown
                                 remarkPlugins={[remarkGfm]}
                                 components={{
-
                                     // Code block with copy button
                                     pre: ({ children }) => (
                                         <CodeBlock>
@@ -374,132 +601,138 @@ function ChatMessage({ message, onEdit }) {
                                         </CodeBlock>
                                     ),
 
-                                    // Inline and block code styling
-                                    code: ({ className, children, ...props }) => {
-
+                                    // Inline code vs. block code
+                                    code: ({ inline, className, children, ...props }) => {
                                         const isBlock =
-                                            className?.startsWith('language-') ||
-                                            String(children).includes('\n');
+                                            !inline &&
+                                            (/language-/.test(className || '') ||
+                                                String(children).includes('\n'));
+
+                                        if (isBlock) {
+                                            return (
+                                                <code
+                                                    className={className}
+                                                    {...props}
+                                                >
+                                                    {children}
+                                                </code>
+                                            );
+                                        }
 
                                         return (
                                             <code
-                                                className={
-                                                    isBlock
-                                                        ? 'fx-mono text-cyan-100 text-sm bg-transparent p-0'
-                                                        : 'fx-mono bg-cyan-400/10 text-cyan-300 px-1.5 py-0.5 rounded'
-                                                }
+                                                className="fx-mono px-1.5 py-0.5 rounded
+                                                    bg-white/10 text-cyan-300 text-[0.85em]
+                                                    before:content-none after:content-none"
                                                 {...props}
                                             >
                                                 {children}
                                             </code>
                                         );
-                                    }
+                                    },
 
+                                    // Open links in a new tab safely
+                                    a: ({ children, href, ...props }) => (
+                                        <a
+                                            href={href}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            {...props}
+                                        >
+                                            {children}
+                                        </a>
+                                    ),
+
+                                    // Scrollable tables
+                                    table: ({ children }) => (
+                                        <div className="overflow-x-auto fx-scroll my-3">
+                                            <table className="min-w-full">
+                                                {children}
+                                            </table>
+                                        </div>
+                                    )
                                 }}
                             >
-                                {message.content}
+                                {message.content || ''}
                             </ReactMarkdown>
-
                         </div>
-
                     )}
-
                 </div>
 
-                {/* User Actions: Edit */}
-                {isUser && message.content && !message.failed && onEdit && (
-                    <div className="flex items-center gap-1 mt-2 justify-end">
-                        <button
-                            type="button"
-                            onClick={() => onEdit(message)}
-                            className="text-xs px-2 py-1 rounded-md text-slate-500 hover:text-cyan-300 hover:bg-cyan-400/10 transition-colors"
-                            title="Edit message"
-                        >
-                            Edit
-                        </button>
-                    </div>
-                )}
+                {/* Actions + Timestamp */}
+                <div
+                    className={`flex items-center gap-1 mt-1.5 px-1
+                        ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
+                >
+                    {timestamp && (
+                        <span className="text-[11px] text-slate-500 mx-1">
+                            {formatDate(timestamp)}
+                        </span>
+                    )}
 
-                {/* AI Actions: Read aloud + Copy */}
-                {!isUser && message.content && (
-                    <div className="flex items-center gap-1 mt-2">
+                    <button
+                        type="button"
+                        onClick={handleCopyMessage}
+                        title="Copy message"
+                        className={actionButtonClass}
+                    >
+                        {isCopied ? (
+                            <>
+                                <Check size={13} />
+                                Copied
+                            </>
+                        ) : (
+                            <>
+                                <Copy size={13} />
+                                Copy
+                            </>
+                        )}
+                    </button>
 
+                    {!isUser && (
                         <button
                             type="button"
                             onClick={handleSpeak}
-                            className={`flex items-center gap-1.5 text-xs px-2 py-1 rounded-md transition-colors ${
-                                isSpeaking
-                                    ? 'text-cyan-300 bg-cyan-400/10'
-                                    : 'text-slate-500 hover:text-cyan-300 hover:bg-cyan-400/10'
-                            }`}
-                            title={isSpeaking ? 'Stop speaking' : 'Read response aloud'}
+                            title={isSpeaking ? 'Stop reading' : 'Read aloud'}
+                            className={actionButtonClass}
                         >
                             {isSpeaking ? (
                                 <>
-                                    <VolumeX size={16} />
-                                    Stop speaking
+                                    <VolumeX size={13} />
+                                    Stop
                                 </>
                             ) : (
                                 <>
-                                    <Volume2 size={16} />
-                                    Read aloud
+                                    <Volume2 size={13} />
+                                    Listen
                                 </>
                             )}
                         </button>
+                    )}
 
+                    {isUser && typeof onEdit === 'function' && (
                         <button
                             type="button"
-                            onClick={handleCopyMessage}
-                            className={`flex items-center gap-1.5 text-xs px-2 py-1 rounded-md transition-colors ${
-                                isCopied
-                                    ? 'text-emerald-400 bg-emerald-400/10'
-                                    : 'text-slate-500 hover:text-cyan-300 hover:bg-cyan-400/10'
-                            }`}
-                            title="Copy response"
+                            onClick={() => onEdit(message)}
+                            title="Edit message"
+                            className={actionButtonClass}
                         >
-                            {isCopied ? (
-                                <>
-                                    <Check size={16} />
-                                    Copied
-                                </>
-                            ) : (
-                                <>
-                                    <Copy size={16} />
-                                    Copy
-                                </>
-                            )}
+                            <Pencil size={13} />
+                            Edit
                         </button>
-
-                    </div>
-                )}
-
-                <div className="flex items-center gap-2 mt-1 px-1">
-                    {message.createdAt && (
-                        <span className="fx-mono text-[11px] text-slate-500">
-                            {formatDate(message.createdAt)}
-                        </span>
-                    )}
-                    {message.failed && (
-                        <span className="flex items-center gap-1 text-[11px] text-rose-400">
-                            <AlertCircle size={12} />
-                            Failed to send
-                        </span>
                     )}
                 </div>
-
             </div>
 
             {/* User Avatar */}
             {isUser && (
                 <div className="w-9 h-9 rounded-xl
-                    bg-white/5 border border-slate-600/50
+                    bg-indigo-500/15 border border-indigo-400/30
                     flex items-center justify-center shrink-0">
 
-                    <User size={18} className="text-slate-300" />
-
+                    <User size={19} className="text-indigo-300" />
                 </div>
             )}
-
         </div>
     );
 }
