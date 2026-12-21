@@ -1,9 +1,9 @@
-
 import { Routes, Route, Navigate } from 'react-router-dom';
 
 import LoginPage from './pages/Login.jsx';
 import RegisterPage from './pages/Register.jsx';
 import ChatPage from './pages/ChatPage.jsx';
+import SharedConversationPage from './pages/SharedConversation.jsx';
 
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 
@@ -27,6 +27,12 @@ function App() {
             <Route
                 path="/register"
                 element={<RegisterPage />}
+            />
+
+            {/* Public shared conversation (no login needed) */}
+            <Route
+                path="/shared"
+                element={<SharedConversationPage />}
             />
 
             {/* Protected routes */}

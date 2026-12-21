@@ -130,3 +130,43 @@
         animation: none;
     }
 }
+
+/* Prevent chat messages from overflowing */
+.message-content {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+/* Make Markdown tables scroll horizontally */
+.message-content table {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* Table cells */
+.message-content th,
+.message-content td {
+    padding: 10px 12px;
+    text-align: left;
+    border: 1px solid rgba(128, 128, 128, 0.3);
+}
+
+/* Prevent long text from breaking the chat layout */
+.message-content p,
+.message-content li,
+.message-content pre {
+    overflow-wrap: anywhere;
+    max-width: 100%;
+}
+
+/* Keep code blocks scrollable */
+.message-content pre {
+    overflow-x: auto;
+}

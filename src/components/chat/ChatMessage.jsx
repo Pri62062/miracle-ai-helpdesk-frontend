@@ -643,13 +643,105 @@ function ChatMessage({ message, onEdit }) {
                                         </a>
                                     ),
 
-                                    // Scrollable tables
+                                    // Tables
                                     table: ({ children }) => (
-                                        <div className="overflow-x-auto fx-scroll my-3">
-                                            <table className="min-w-full">
+                                        <div className="fx-scroll overflow-x-auto my-3
+                                            rounded-lg border border-slate-600/50">
+                                            <table className="w-full border-collapse
+                                                text-left text-[13px] m-0">
                                                 {children}
                                             </table>
                                         </div>
+                                    ),
+
+                                    thead: ({ children }) => (
+                                        <thead className="bg-white/5">
+                                            {children}
+                                        </thead>
+                                    ),
+
+                                    tbody: ({ children }) => (
+                                        <tbody className="[&_tr:last-child_td]:border-b-0">
+                                            {children}
+                                        </tbody>
+                                    ),
+
+                                    tr: ({ children }) => (
+                                        <tr className="hover:bg-white/[0.03] transition-colors">
+                                            {children}
+                                        </tr>
+                                    ),
+
+                                    th: ({ children }) => (
+                                        <th className="px-3 py-2.5 font-semibold
+                                            text-slate-100 whitespace-nowrap
+                                            border-b border-slate-600/60">
+                                            {children}
+                                        </th>
+                                    ),
+
+                                    td: ({ children }) => (
+                                        <td className="px-3 py-2.5 align-top
+                                            text-slate-200
+                                            border-b border-slate-700/50">
+                                            {children}
+                                        </td>
+                                    ),
+
+                                    // Text blocks
+                                    p: ({ children }) => (
+                                        <p className="my-2 leading-7 first:mt-0 last:mb-0">
+                                            {children}
+                                        </p>
+                                    ),
+
+                                    ul: ({ children }) => (
+                                        <ul className="my-2 pl-5 list-disc space-y-1
+                                            marker:text-cyan-400/70">
+                                            {children}
+                                        </ul>
+                                    ),
+
+                                    ol: ({ children }) => (
+                                        <ol className="my-2 pl-5 list-decimal space-y-1
+                                            marker:text-cyan-400/70">
+                                            {children}
+                                        </ol>
+                                    ),
+
+                                    li: ({ children }) => (
+                                        <li className="leading-7 pl-1">
+                                            {children}
+                                        </li>
+                                    ),
+
+                                    h1: ({ children }) => (
+                                        <h1 className="text-lg font-semibold text-slate-50 mt-4 mb-2">
+                                            {children}
+                                        </h1>
+                                    ),
+
+                                    h2: ({ children }) => (
+                                        <h2 className="text-base font-semibold text-slate-50 mt-4 mb-2">
+                                            {children}
+                                        </h2>
+                                    ),
+
+                                    h3: ({ children }) => (
+                                        <h3 className="text-sm font-semibold text-slate-100 mt-3 mb-1.5">
+                                            {children}
+                                        </h3>
+                                    ),
+
+                                    blockquote: ({ children }) => (
+                                        <blockquote className="my-3 pl-4 border-l-2
+                                            border-cyan-400/40 text-slate-300 italic">
+                                            {children}
+                                        </blockquote>
+                                    ),
+
+                                    hr: () => (
+                                        <hr className="my-4 border-slate-700/60" />
                                     )
                                 }}
                             >

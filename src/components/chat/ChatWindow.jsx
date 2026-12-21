@@ -1,17 +1,63 @@
-
 import { useState, useEffect, useRef } from 'react';
 
 import {
     Bot,
     Sparkles,
     Share2,
-    Check
+    Check,
+    Copy,
+    Link2,
+    X,
+    AlertCircle
 } from 'lucide-react';
 
 import ChatMessage from './ChatMessage';
 import ChatInput from './ChatInput';
 
+import {
+    createShareLink as buildConversationLink,
+    LONG_LINK_WARNING_LENGTH
+} from '../../utils/shareLink';
+
 import './futuristic.css';
+
+// Safely read an attachment name (string or object)
+function getAttachmentName(attachment) {
+    if (typeof attachment === 'string') {
+        return attachment;
+    }
+
+    return (
+        attachment?.fileName ||
+        attachment?.filename ||
+        attachment?.originalFileName ||
+        attachment?.originalFilename ||
+        attachment?.name ||
+        'Attachment'
+    );
+}
+
+// Copy text with a fallback for browsers without the Clipboard API
+async function copyToClipboard(text) {
+    if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return;
+    }
+
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+
+    if (!ok) {
+        throw new Error('Copy command failed.');
+    }
+}
 
 function ChatWindow({
     conversation,
@@ -25,16 +71,28 @@ function ChatWindow({
 
     const messagesEndRef = useRef(null);
 
-    const [isCopied, setIsCopied] = useState(false);
-    const [isSharing, setIsSharing] = useState(false);
     const [editingMessage, setEditingMessage] = useState(null);
     const [lastConversationId, setLastConversationId] = useState(conversation?.id);
 
+    // Share dialog state
+    const [isShareOpen, setIsShareOpen] = useState(false);
+    const [shareLink, setShareLink] = useState('');
+    const [isCreatingLink, setIsCreatingLink] = useState(false);
+    const [shareError, setShareError] = useState('');
+    const [linkCopied, setLinkCopied] = useState(false);
+    const [textCopied, setTextCopied] = useState(false);
+
     if (conversation?.id !== lastConversationId) {
         setLastConversationId(conversation?.id);
+
         if (editingMessage !== null) {
             setEditingMessage(null);
         }
+
+        // A share link belongs to one conversation only
+        setIsShareOpen(false);
+        setShareLink('');
+        setShareError('');
     }
 
     // Automatically scroll to the latest message
@@ -44,6 +102,23 @@ function ChatWindow({
             block: 'end'
         });
     }, [messages, isSending, conversation?.id]);
+
+    // Close share dialog with the Escape key
+    useEffect(() => {
+        if (!isShareOpen) return undefined;
+
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape') {
+                setIsShareOpen(false);
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [isShareOpen]);
 
     // Generate complete conversation history
     const getConversationText = () => {
@@ -75,7 +150,9 @@ function ChatWindow({
 
             if (hasAttachments) {
                 attachmentDetails.push(
-                    `[Attachments: ${message.attachments.join(', ')}]`
+                    `[Attachments: ${message.attachments
+                        .map(getAttachmentName)
+                        .join(', ')}]`
                 );
             }
 
@@ -99,68 +176,107 @@ ${conversationHistory}
         `.trim();
     };
 
-    // Share or copy conversation
-    const handleShareConversation = async () => {
+    // Generate the share link in the browser (no backend needed)
+    const createShareLink = async () => {
+
+        setIsCreatingLink(true);
+        setShareError('');
+        setShareLink('');
+
+        try {
+            const link = await buildConversationLink(
+                conversation,
+                messages
+            );
+
+            setShareLink(link);
+
+        } catch (error) {
+            console.error('Failed to create share link:', error);
+
+            setShareError(
+                error?.message ||
+                'Unable to create a share link. Please try again.'
+            );
+
+        } finally {
+            setIsCreatingLink(false);
+        }
+    };
+
+    // Open the share dialog and generate the link
+    const handleOpenShare = () => {
 
         if (!messages || messages.length === 0) {
             alert('There are no messages to share.');
             return;
         }
 
-        const shareText = getConversationText();
+        setIsShareOpen(true);
+        setLinkCopied(false);
+        setTextCopied(false);
 
-        const shareData = {
-            title: conversation?.title || 'AI Helpdesk Conversation',
-            text: shareText
-        };
+        createShareLink();
+    };
 
-        setIsSharing(true);
+    const handleCopyLink = async () => {
+        if (!shareLink) return;
 
         try {
+            await copyToClipboard(shareLink);
 
-            if (navigator.share) {
-
-                try {
-                    await navigator.share(shareData);
-                    return;
-
-                } catch (error) {
-
-                    if (error.name === 'AbortError') {
-                        return;
-                    }
-
-                    console.error(
-                        'Native sharing failed:',
-                        error
-                    );
-                }
-            }
-
-            // Clipboard fallback
-            await navigator.clipboard.writeText(shareText);
-
-            setIsCopied(true);
+            setLinkCopied(true);
 
             setTimeout(() => {
-                setIsCopied(false);
+                setLinkCopied(false);
             }, 2500);
 
         } catch (error) {
-
-            console.error(
-                'Failed to share conversation:',
-                error
-            );
-
-            alert(
-                'Unable to share conversation. Please try again.'
-            );
-
-        } finally {
-            setIsSharing(false);
+            console.error('Failed to copy link:', error);
+            alert('Unable to copy the link. Please copy it manually.');
         }
     };
+
+    const handleCopyText = async () => {
+        try {
+            await copyToClipboard(getConversationText());
+
+            setTextCopied(true);
+
+            setTimeout(() => {
+                setTextCopied(false);
+            }, 2500);
+
+        } catch (error) {
+            console.error('Failed to copy conversation:', error);
+            alert('Unable to copy the conversation. Please try again.');
+        }
+    };
+
+    // Native share sheet (mobile and some desktop browsers)
+    const handleNativeShare = async () => {
+        if (!navigator.share) return;
+
+        try {
+            await navigator.share({
+                title: conversation?.title || 'AI Helpdesk Conversation',
+                text: 'AI Helpdesk conversation',
+                url: shareLink
+            });
+
+        } catch (error) {
+            if (error.name !== 'AbortError') {
+                console.error('Native sharing failed:', error);
+            }
+        }
+    };
+
+    const dialogButtonClass = `flex items-center justify-center gap-2
+        px-3 py-2 rounded-lg text-xs font-medium
+        border border-cyan-400/20 bg-cyan-400/5 text-cyan-300
+        hover:bg-cyan-400/15 hover:border-cyan-400/40
+        disabled:opacity-40 disabled:cursor-not-allowed
+        transition-all`;
 
     return (
         <main className="fx-root fx-bg flex-1 h-screen flex flex-col">
@@ -212,8 +328,8 @@ ${conversationHistory}
 
                     <button
                         type="button"
-                        onClick={handleShareConversation}
-                        disabled={messages.length === 0 || isSharing}
+                        onClick={handleOpenShare}
+                        disabled={messages.length === 0}
                         title="Share conversation"
                         className="flex items-center gap-2
                             px-3 py-2 rounded-lg
@@ -227,17 +343,8 @@ ${conversationHistory}
                             transition-all"
                     >
 
-                        {isCopied ? (
-                            <>
-                                <Check size={16} />
-                                Copied
-                            </>
-                        ) : (
-                            <>
-                                <Share2 size={16} />
-                                Share
-                            </>
-                        )}
+                        <Share2 size={16} />
+                        Share
 
                     </button>
 
@@ -370,7 +477,7 @@ ${conversationHistory}
 
                 <div className="max-w-4xl mx-auto">
 
-                                        <ChatInput
+                    <ChatInput
                         key={editingMessage ? `edit-${editingMessage.id}` : `input-${conversation?.id || 'new'}`}
                         onSendMessage={async (msg, files, opts) => {
                             const ok = await onSendMessage(msg, files, opts);
@@ -395,6 +502,181 @@ ${conversationHistory}
                 </div>
 
             </div>
+
+            {/* Share Dialog */}
+            {isShareOpen && (
+
+                <div
+                    className="fixed inset-0 z-50 flex items-center
+                        justify-center px-4 bg-black/60 backdrop-blur-sm"
+                    onClick={() => setIsShareOpen(false)}
+                    role="presentation"
+                >
+
+                    <div
+                        className="fx-glass w-full max-w-md rounded-2xl p-5"
+                        onClick={(event) => event.stopPropagation()}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="share-dialog-title"
+                    >
+
+                        <div className="flex items-start justify-between gap-3 mb-4">
+
+                            <div className="min-w-0">
+
+                                <h3
+                                    id="share-dialog-title"
+                                    className="text-base font-semibold text-slate-50"
+                                >
+                                    Share conversation
+                                </h3>
+
+                                <p className="text-xs text-slate-400 mt-1 truncate">
+                                    {conversation?.title || 'New Conversation'}
+                                </p>
+
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => setIsShareOpen(false)}
+                                title="Close"
+                                className="text-slate-400 hover:text-cyan-300
+                                    transition-colors shrink-0"
+                            >
+                                <X size={18} />
+                            </button>
+
+                        </div>
+
+                        {/* Share link */}
+                        <label className="block text-xs font-medium
+                            text-slate-300 mb-1.5">
+                            Share link
+                        </label>
+
+                        {isCreatingLink && (
+                            <div className="flex items-center gap-2 text-xs
+                                text-slate-400 py-2.5">
+                                <span className="w-4 h-4 border-2 border-cyan-300/30
+                                    border-t-cyan-300 rounded-full animate-spin" />
+                                Creating share link...
+                            </div>
+                        )}
+
+                        {!isCreatingLink && shareError && (
+                            <div className="rounded-xl border border-rose-500/30
+                                bg-rose-500/10 px-3 py-2.5">
+
+                                <p className="flex items-start gap-2 text-xs
+                                    text-rose-300" role="alert">
+                                    <AlertCircle size={15} className="shrink-0 mt-px" />
+                                    <span>{shareError}</span>
+                                </p>
+
+                                <button
+                                    type="button"
+                                    onClick={createShareLink}
+                                    className="mt-2 text-xs font-medium
+                                        text-cyan-300 hover:text-cyan-200"
+                                >
+                                    Try again
+                                </button>
+
+                            </div>
+                        )}
+
+                        {!isCreatingLink && shareLink && (
+                            <div className="flex items-center gap-2">
+
+                                <input
+                                    type="text"
+                                    readOnly
+                                    value={shareLink}
+                                    onFocus={(event) => event.target.select()}
+                                    className="flex-1 min-w-0 bg-[#03060f]/70
+                                        border border-slate-700/70 rounded-lg
+                                        px-3 py-2 text-xs text-slate-200
+                                        outline-none focus:border-cyan-400"
+                                />
+
+                                <button
+                                    type="button"
+                                    onClick={handleCopyLink}
+                                    className={dialogButtonClass}
+                                >
+                                    {linkCopied ? (
+                                        <>
+                                            <Check size={15} />
+                                            Copied
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Link2 size={15} />
+                                            Copy link
+                                        </>
+                                    )}
+                                </button>
+
+                            </div>
+                        )}
+
+                        {/* Other ways to share */}
+                        <div className="mt-4 pt-4 border-t border-slate-700/40
+                            flex flex-wrap gap-2">
+
+                            <button
+                                type="button"
+                                onClick={handleCopyText}
+                                className={dialogButtonClass}
+                            >
+                                {textCopied ? (
+                                    <>
+                                        <Check size={15} />
+                                        Copied
+                                    </>
+                                ) : (
+                                    <>
+                                        <Copy size={15} />
+                                        Copy conversation text
+                                    </>
+                                )}
+                            </button>
+
+                            {Boolean(shareLink) && Boolean(navigator.share) && (
+                                <button
+                                    type="button"
+                                    onClick={handleNativeShare}
+                                    className={dialogButtonClass}
+                                >
+                                    <Share2 size={15} />
+                                    Share via...
+                                </button>
+                            )}
+
+                        </div>
+
+                        <p className="text-[11px] text-slate-500 mt-3 leading-5">
+                            Anyone with the link can view this conversation.
+                            The link contains the messages up to now, so open
+                            Share again to include newer messages. Uploaded
+                            files and images are shown by name only.
+                        </p>
+
+                        {shareLink.length > LONG_LINK_WARNING_LENGTH && (
+                            <p className="text-[11px] text-amber-300 mt-2 leading-5">
+                                This link is very long and may not open in some
+                                chat apps. For long conversations, use "Copy
+                                conversation text" instead.
+                            </p>
+                        )}
+
+                    </div>
+
+                </div>
+
+            )}
 
         </main>
     );

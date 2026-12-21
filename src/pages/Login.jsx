@@ -36,23 +36,23 @@ const loginSchema = z.object({
 const HIGHLIGHTS = [
     {
         icon: Bot,
-        title: 'Instant AI support',
-        description: 'Get quick answers to technical and IT questions whenever you need help.'
+        title: 'Instant IT support',
+        description: 'Ask technical and IT questions in plain language and get clear, step-by-step answers.'
     },
     {
         icon: FileSearch,
-        title: 'Smart file analysis',
-        description: 'Upload documents and images for clear, context-aware assistance.'
+        title: 'Files and screenshots',
+        description: 'Attach PDFs, Excel sheets or error screenshots and get help based on their content.'
     },
     {
         icon: MessageSquare,
-        title: 'Conversation history',
-        description: 'Pick up where you left off with organized chat conversations.'
+        title: 'Saved conversations',
+        description: 'Return to earlier chats and continue right where you left off.'
     },
     {
         icon: ShieldCheck,
-        title: 'Secure access',
-        description: 'Sign in with your company account and keep your workspace protected.'
+        title: 'Raise IT tickets',
+        description: 'Raise a ticket to IT support right from the chat when you need more help.'
     }
 ];
 
@@ -205,18 +205,18 @@ function LoginPage() {
                             <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/25 bg-cyan-400/10 px-4 py-2 mb-5">
                                 <Sparkles size={15} className="text-cyan-300" />
                                 <span className="fx-mono text-[11px] font-medium tracking-[0.2em] uppercase text-cyan-200">
-                                    AI Helpdesk Platform
+                                    Miracle AI Helpdesk
                                 </span>
                             </div>
 
                             <h2 className="text-3xl sm:text-4xl xl:text-5xl font-semibold tracking-tight text-slate-50 leading-tight">
-                                Smarter IT support,
-                                <span className="block text-cyan-300 mt-1">right when you need it.</span>
+                                Fast answers for IT issues,
+                                <span className="block text-cyan-300 mt-1">and everyday work.</span>
                             </h2>
 
                             <p className="mt-4 text-sm sm:text-base text-slate-400 leading-7 max-w-xl mx-auto lg:mx-0">
-                                Sign in to your AI Helpdesk workspace to troubleshoot issues faster, get clear guidance,
-                                and keep your work moving with a secure, AI-powered assistant.
+                                Sign in to ask IT questions, share files and screenshots,
+                                and get quick help from the AI Helpdesk and Personal Assistant.
                             </p>
 
                             <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -248,7 +248,7 @@ function LoginPage() {
                             <div className="hidden lg:flex items-center gap-2 mt-6">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
                                 <p className="text-xs text-slate-500">
-                                    AI Helpdesk and Personal Assistant
+                                    Miracle Software Systems | AI Helpdesk and Personal Assistant
                                 </p>
                             </div>
 
@@ -268,7 +268,7 @@ function LoginPage() {
                                         Welcome back
                                     </h1>
                                     <p className="text-sm text-slate-400 mt-1.5">
-                                        Sign in to continue to your AI Helpdesk workspace.
+                                        Sign in to continue your chats with the AI Helpdesk.
                                     </p>
                                 </div>
 
